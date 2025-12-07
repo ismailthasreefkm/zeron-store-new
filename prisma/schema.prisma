@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  firstName String
+  lastName  String
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Product {
+  id            String   @id @default(uuid())
+  name          String
+  description   String   @db.Text
+  category      String
+  price         Float
+  originalPrice Float?
+  discount      Int      @default(0)
+  stock         Int      @default(100)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  image         String?  @default("https://via.placeholder.com/300x200?text=Product")
+
+  @@map("products")
+}
+
+model Order {
+  id            String   @id @default(uuid())
+  userId        String?
+  userEmail     String
+  firstName     String
+  lastName      String
+  address       String
+  city          String
+  state         String
+  zipCode       String
+  paymentMethod String
+  paymentStatus String   @default("pending")
+  orderStatus   String   @default("pending")
+  totalAmount   Float
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId], map: "orders_userId_fkey")
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId   String
+  productId String
+  quantity  Int      @default(1)
+  price     Float
+  createdAt DateTime @default(now())
+
+  @@index([orderId], map: "order_items_orderId_fkey")
+  @@index([productId], map: "order_items_productId_fkey")
+  @@map("order_items")
+}
+
+model License {
+  id          String    @id @default(uuid())
+  orderId     String
+  productName String
+  licenseKey  String    @unique
+  activatedAt DateTime?
+  expiresAt   DateTime?
+  status      String    @default("active")
+  createdAt   DateTime  @default(now())
+
+  @@index([orderId], map: "licenses_orderId_fkey")
+  @@map("licenses")
+}
