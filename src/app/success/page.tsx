@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ordersApi, authApi } from "@/lib/api";
 import { Icon } from "@/lib/icons";
+import { Suspense } from 'react';
 
-export default function SuccessPage() {
+// Separate component for the main content that uses useSearchParams
+function SuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId");
   const [order, setOrder] = useState<any>(null);
@@ -179,5 +181,21 @@ export default function SuccessPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+// Main component with Suspense wrapper
+export default function SuccessPage() {
+  return (
+    <Suspense fallback={
+      <div className="bg-[#f8f9fa] py-16 min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#1fea75] mx-auto mb-4"></div>
+          <p className="text-[#012533]">Loading order details...</p>
+        </div>
+      </div>
+    }>
+      <SuccessContent />
+    </Suspense>
   );
 }

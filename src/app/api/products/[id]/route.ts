@@ -17,19 +17,7 @@ export async function GET(
 
     const product = await prisma.product.findUnique({
       where: { id },
-      include: {
-        orderItems: {
-          include: {
-            order: {
-              select: {
-                id: true,
-                createdAt: true,
-                totalAmount: true,
-              },
-            },
-          },
-        },
-      },
+      // Removed include statement since there are no relations defined in the schema
     });
 
     if (!product) {

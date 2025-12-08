@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { Order, OrderItem, Product, License } from '@prisma/client';
 
 // Generate a random license key
 function generateLicenseKey(productName: string): string {
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
       console.log('Could not link order to user:', error);
     }
 
-    // Create order with items and licenses
+    // Create order first
     const order = await prisma.order.create({
       data: {
         userId, // Link to user if found
@@ -93,33 +94,56 @@ export async function POST(request: NextRequest) {
         paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
         orderStatus: 'processing',
         totalAmount,
-        orderItems: {
-          create: orderItemsData,
-        },
-        licenses: {
-          create: items.flatMap((item: any) => {
-            const product = products.find((p: any) => p.id === item.productId);
-            return Array.from({ length: item.quantity || 1 }).map(() => ({
-              productName: product!.name,
-              licenseKey: generateLicenseKey(product!.name),
-              status: 'active',
-            }));
-          }),
-        },
-      },
-      include: {
-        orderItems: {
-          include: {
-            product: true,
-          },
-        },
-        licenses: true,
       },
     });
 
+    // Create order items separately since there's no relation defined
+    const createdOrderItems = [];
+    for (const itemData of orderItemsData) {
+      const orderItem = await prisma.orderItem.create({
+        data: {
+          orderId: order.id,
+          productId: itemData.productId,
+          quantity: itemData.quantity,
+          price: itemData.price,
+        },
+      });
+      createdOrderItems.push(orderItem);
+    }
+
+    // Create licenses separately
+    const licenseCreationPromises = [];
+    for (const item of items) {
+      const product = products.find((p: any) => p.id === item.productId);
+      for (let i = 0; i < (item.quantity || 1); i++) {
+        licenseCreationPromises.push(
+          prisma.license.create({
+            data: {
+              orderId: order.id,
+              productName: product!.name,
+              licenseKey: generateLicenseKey(product!.name),
+              status: 'active',
+            },
+          })
+        );
+      }
+    }
+    
+    const createdLicenses = await Promise.all(licenseCreationPromises);
+
+    // Fetch the complete order with items and licenses for response
+    const completeOrder = {
+      ...order,
+      orderItems: createdOrderItems.map((item, index) => ({
+        ...item,
+        product: products.find((p: Product) => p.id === orderItemsData[index].productId)
+      })),
+      licenses: createdLicenses,
+    };
+
     return NextResponse.json({
       success: true,
-      data: order,
+      data: completeOrder,
       message: 'Order created successfully',
     }, { status: 201 });
   } catch (error) {
@@ -144,23 +168,46 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Fetch orders
     const orders = await prisma.order.findMany({
       where: { userEmail: email },
-      include: {
-        orderItems: {
-          include: {
-            product: true,
-          },
-        },
-        licenses: true,
-      },
       orderBy: { createdAt: 'desc' },
     });
 
+    // Fetch order items and licenses for each order
+    const ordersWithDetails = await Promise.all(orders.map(async (order: Order) => {
+      // Fetch order items
+      const orderItems = await prisma.orderItem.findMany({
+        where: { orderId: order.id },
+      });
+
+      // Fetch product details for each order item
+      const orderItemsWithProducts = await Promise.all(orderItems.map(async (item: OrderItem) => {
+        const product = await prisma.product.findUnique({
+          where: { id: item.productId }
+        });
+        return {
+          ...item,
+          product
+        };
+      }));
+
+      // Fetch licenses
+      const licenses = await prisma.license.findMany({
+        where: { orderId: order.id }
+      });
+
+      return {
+        ...order,
+        orderItems: orderItemsWithProducts,
+        licenses
+      };
+    }));
+
     return NextResponse.json({
       success: true,
-      data: orders,
-      count: orders.length
+      data: ordersWithDetails,
+      count: ordersWithDetails.length
     });
   } catch (error) {
     console.error('Error fetching orders:', error);

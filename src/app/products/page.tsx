@@ -7,8 +7,10 @@ import { productsApi } from "@/lib/api";
 import { useCart } from "@/context/CartContext";
 import { Icon } from "@/lib/icons";
 import { toast } from 'react-toastify';
+import { Suspense } from 'react';
 
-export default function ProductsPage() {
+// Separate component for the main content that uses useSearchParams
+function ProductsContent() {
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category");
   const { addToCart } = useCart();
@@ -277,5 +279,21 @@ export default function ProductsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// Main component with Suspense wrapper
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={
+      <div className="bg-gray-50 py-8 min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading products...</p>
+        </div>
+      </div>
+    }>
+      <ProductsContent />
+    </Suspense>
   );
 }
